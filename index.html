@@ -1,0 +1,213 @@
+import React, { useState } from 'react';
+import { Upload, AlertCircle, Bone, Activity } from 'lucide-react';
+
+export default function XRayAnalyzer() {
+  const [image, setImage] = useState(null);
+  const [analysis, setAnalysis] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setImage(event.target.result);
+        setAnalysis('');
+        setError('');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const analyzeImage = async () => {
+    if (!image) return;
+
+    setLoading(true);
+    setError('');
+    setAnalysis('');
+
+    try {
+      const base64Image = image.split(',')[1];
+      
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'image',
+                  source: {
+                    type: 'base64',
+                    media_type: 'image/jpeg',
+                    data: base64Image,
+                  },
+                },
+                {
+                  type: 'text',
+                  text: `You are analyzing an X-ray image for an educational project. Please provide a detailed analysis including:
+
+1. **Bone Identification**: What bone(s) are visible in this X-ray?
+2. **Fracture Assessment**: Are there any visible fractures, breaks, or abnormalities?
+3. **Fracture Classification** (if applicable): What type of fracture is it? (e.g., transverse, oblique, comminuted, greenstick, spiral, etc.)
+4. **Location**: Where on the bone is the fracture located? (proximal, mid-shaft, distal, etc.)
+5. **Severity Assessment**: Based on visual appearance, how would you characterize the severity?
+6. **Additional Observations**: Any other notable features?
+
+Please be specific and detailed in your analysis. Format your response clearly with these sections.`,
+                },
+              ],
+            },
+          ],
+        }),
+      });
+
+      const data = await response.json();
+      
+      if (data.content && data.content[0]) {
+        setAnalysis(data.content[0].text);
+      } else {
+        setError('Unable to analyze image. Please try again.');
+      }
+    } catch (err) {
+      setError('Error analyzing image: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-8">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center gap-3 mb-4">
+            <Bone className="w-12 h-12 text-indigo-600" />
+            <h1 className="text-4xl font-bold text-gray-800">X-Ray Fracture Analysis System</h1>
+          </div>
+          <p className="text-gray-600 text-lg">AI-Powered Bone Fracture Detection & Classification</p>
+        </div>
+
+        {/* Disclaimer */}
+        <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6 rounded-r">
+          <div className="flex items-start">
+            <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5 mr-3 flex-shrink-0" />
+            <div>
+              <p className="text-sm text-yellow-800">
+                <strong>Educational Tool Only:</strong> This system is designed for educational and demonstration purposes. 
+                It should not be used for actual medical diagnosis. Always consult qualified healthcare professionals for medical advice.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-6">
+          {/* Upload Section */}
+          <div className="bg-white rounded-lg shadow-lg p-6">
+            <h2 className="text-2xl font-semibold mb-4 flex items-center gap-2">
+              <Upload className="w-6 h-6 text-indigo-600" />
+              Upload X-Ray Image
+            </h2>
+            
+            <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-indigo-400 transition-colors">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
+                id="file-upload"
+              />
+              <label htmlFor="file-upload" className="cursor-pointer">
+                <Upload className="w-16 h-16 mx-auto text-gray-400 mb-4" />
+                <p className="text-gray-600 mb-2">Click to upload X-ray image</p>
+                <p className="text-sm text-gray-400">Supports JPG, PNG formats</p>
+              </label>
+            </div>
+
+            {image && (
+              <div className="mt-6">
+                <img
+                  src={image}
+                  alt="Uploaded X-ray"
+                  className="w-full rounded-lg border-2 border-gray-200"
+                />
+                <button
+                  onClick={analyzeImage}
+                  disabled={loading}
+                  className="w-full mt-4 bg-indigo-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-indigo-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {loading ? (
+                    <>
+                      <Activity className="w-5 h-5 animate-spin" />
+                      Analyzing...
+                    </>
+                  ) : (
+                    <>
+                      <Bone className="w-5 h-5" />
+                      Analyze X-Ray
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Results Section */}
+          <div className="bg-white rounded-lg shadow-lg p-6">
+            <h2 className="text-2xl font-semibold mb-4 flex items-center gap-2">
+              <Activity className="w-6 h-6 text-indigo-600" />
+              Analysis Results
+            </h2>
+
+            {!analysis && !error && !loading && (
+              <div className="text-center py-12 text-gray-400">
+                <Bone className="w-16 h-16 mx-auto mb-4 opacity-50" />
+                <p>Upload an X-ray image and click "Analyze" to see results</p>
+              </div>
+            )}
+
+            {error && (
+              <div className="bg-red-50 border-l-4 border-red-400 p-4 rounded-r">
+                <p className="text-red-800">{error}</p>
+              </div>
+            )}
+
+            {analysis && (
+              <div className="prose prose-sm max-w-none">
+                <div className="bg-gray-50 p-4 rounded-lg whitespace-pre-wrap text-gray-800">
+                  {analysis}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Info Section */}
+        <div className="mt-8 bg-white rounded-lg shadow-lg p-6">
+          <h3 className="text-xl font-semibold mb-4 text-gray-800">About This System</h3>
+          <div className="grid md:grid-cols-3 gap-6 text-sm text-gray-600">
+            <div>
+              <h4 className="font-semibold text-gray-800 mb-2">Technology</h4>
+              <p>Uses Claude AI's advanced vision capabilities to analyze X-ray imagery and identify bone structures and potential fractures.</p>
+            </div>
+            <div>
+              <h4 className="font-semibold text-gray-800 mb-2">Fracture Types</h4>
+              <p>Can identify various fracture classifications including transverse, oblique, spiral, comminuted, greenstick, and compression fractures.</p>
+            </div>
+            <div>
+              <h4 className="font-semibold text-gray-800 mb-2">Limitations</h4>
+              <p>This is an educational demonstration. Clinical diagnosis requires specialized medical training and validated diagnostic systems.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
